@@ -1,7 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from '../pages/Login';
-// Importación actualizada: DashboardView se renombra a MedicosView
-import MedicosView from '../pages/Dashboard'; // Asumo que renombrarás el archivo Dashboard.jsx a Medicos.jsx, o al menos el componente
+import MedicosView from '../pages/Dashboard';
 import Chat from '../pages/Chat';
 import Profile from '../pages/Profile';
 import Landing from '../pages/Landing';
@@ -16,25 +15,23 @@ import Laboratorios from '../pages/Laboratorios';
 import Reportes from '../pages/Reportes';
 import Consultorios from '../pages/Consultorios';
 
-// --- NUEVAS IMPORTACIONES ---
 import Roles from '../pages/Roles';
 import Clinicas from '../pages/Clinicas';
 import Usuarios from '../pages/Usuarios';
-// ----------------------------
+
+// === 🔑 CAMBIO 1: IMPORTAR EL COMPONENTE FALTANTE ===
+import ExpedientesView from '../pages/ExpedientesView'; 
+// ====================================================
 
 export default function AppRoutes() {
   return (
     <Router>
       <Routes>
 
-        {/* Redirigir automáticamente la raíz a /login */}
         <Route path="/" element={<Navigate to="/login" />} />
-
-        {/* Rutas Públicas */}
         <Route path="/login" element={<Login />} />
         <Route path="/landing" element={<Landing />} />
 
-        {/* Rutas privadas */}
         <Route 
           path="/" 
           element={
@@ -43,16 +40,11 @@ export default function AppRoutes() {
             </PrivateRoute>
           }
         >
-          {/* --- NUEVAS RUTAS Y REORDENAMIENTO --- */}
-          {/* Nuevas páginas agregadas primero */}
+          {/* Rutas Privadas Anidadas */}
           <Route path="roles" element={<Roles />} />
           <Route path="clinicas" element={<Clinicas />} />
           <Route path="usuarios" element={<Usuarios />} />
-
-          {/* Dashboard/Médicos - Se cambia el path y el componente importado */}
           <Route path="medicos" element={<MedicosView />} /> 
-          
-          {/* Las rutas restantes siguen el nuevo orden */}
           <Route path="consultorios" element={<Consultorios />} />
           <Route path="pacientes" element={<Pacientes />} />
           <Route path="citas" element={<Citas />} />
@@ -61,7 +53,11 @@ export default function AppRoutes() {
           <Route path="reportes" element={<Reportes />} />
           <Route path="chat" element={<Chat />} />
           <Route path="perfil" element={<Profile />} />
-          {/* -------------------------------------- */}
+          
+          {/* === 🔑 CAMBIO 2: AÑADIR LA RUTA FALTANTE === */}
+          <Route path="expedientes" element={<ExpedientesView />} />
+          {/* ============================================= */}
+
         </Route>
 
       </Routes>

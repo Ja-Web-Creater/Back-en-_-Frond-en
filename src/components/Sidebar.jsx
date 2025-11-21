@@ -2,10 +2,10 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 
 // ***************************************************************
-// MODIFICACIÓN: Lista de enlaces de navegación ACTUALIZADA
+// MODIFICACIÓN: Lista de enlaces de navegación ACTUALIZADA con Expedientes
 // ***************************************************************
 const navLinks = [
-    // 1. Nuevos Elementos
+    // 1. Nuevos Elementos de Administración
     { to: '/roles', icon: 'key', label: 'Roles' }, 
     { to: '/clinicas', icon: 'building', label: 'Clinicas' },
     { to: '/usuarios', icon: 'users', label: 'Usuarios' },
@@ -13,9 +13,13 @@ const navLinks = [
     // 2. Dashboard cambiado a Médicos
     { to: '/medicos', icon: 'stethoscope', label: 'Médicos' }, // CAMBIO: path a /medicos y label a Médicos
     
-    // 3. Elementos Originales
+    // 3. Elementos Originales con Expedientes insertado
     { to: '/consultorios', icon: 'hospital', label: 'Consultorios' },
     { to: '/pacientes', icon: 'user', label: 'Pacientes' },
+    
+    // ** NUEVO ENLACE: EXPEDIENTES **
+    { to: '/expedientes', icon: 'folder', label: 'Expedientes' },
+    
     { to: '/citas', icon: 'calendar', label: 'Citas' },
     { to: '/recetas', icon: 'clipboard', label: 'Recetas' },
     { to: '/laboratorios', icon: 'flask', label: 'Laboratorios' },
@@ -33,7 +37,7 @@ export default function Sidebar() {
     const navigate = useNavigate();
 
     // ***************************************************************
-    // MODIFICACIÓN: Actualización de IconPlaceholder para nuevos iconos
+    // MODIFICACIÓN: Actualización de IconPlaceholder para incluir 'folder'
     // ***************************************************************
     const IconPlaceholder = ({ name, className }) => {
         let display = name.charAt(0).toUpperCase();
@@ -42,6 +46,7 @@ export default function Sidebar() {
         if (name === 'key') display = '🔑';
         if (name === 'building') display = '🏢';
         if (name === 'users') display = '👥';
+        if (name === 'folder') display = '📁'; // <-- NUEVO ICONO para Expedientes
 
         // Iconos existentes
         if (name === 'stethoscope') display = '🩺';
@@ -58,6 +63,8 @@ export default function Sidebar() {
     };
 
     const handleLogout = () => {
+        // En una aplicación real, usarías un servicio de autenticación (como Firebase Auth)
+        // para manejar el cierre de sesión de forma segura.
         localStorage.removeItem('authToken');
         console.log('Sesión cerrada. Token eliminado.');
         navigate('/login'); 
