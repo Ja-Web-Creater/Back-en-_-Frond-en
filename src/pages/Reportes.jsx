@@ -1,488 +1,218 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import axios from 'axios';
 
-// Clave de evento que debe ser consistente con los otros componentes (Pacientes, Citas, etc.)
-const DATA_CHANGE_EVENT = 'data-changed'; 
-
-// =========================================================================
-// INLINE SVG ICONS (Para garantizar el componente compile sin dependencias)
-// =========================================================================
-
-const IconWrapper = ({ children, className, ...props }) => (
-    <svg 
-        xmlns="http://www.w3.org/2000/svg" 
-        width="24" 
-        height="24" 
-        viewBox="0 0 24 24" 
-        fill="none" 
-        stroke="currentColor" 
-        strokeWidth="2" 
-        strokeLinecap="round" 
-        strokeLinejoin="round" 
-        className={className} 
-        {...props}
-    >
-        {children}
-    </svg>
-);
-
-const UserCheckIcon = (props) => ( // Médicos
-    <IconWrapper {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><polyline points="17 11 19 13 23 9"></polyline></IconWrapper>
-);
-
-const UsersIcon = (props) => ( // Pacientes
-    <IconWrapper {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><path d="M20 8v6"></path><path d="M23 11H17"></path></IconWrapper>
-);
-
-const CalendarCheckIcon = (props) => ( // Citas
-    <IconWrapper {...props}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M10 16l2 2l4-4"></path></IconWrapper>
-);
-
-const MicroscopeIcon = (props) => ( // Laboratorios
-    <IconWrapper {...props}><path d="M6 18H2"></path><path d="M10 12L3 5"></path><path d="M21 21L10 10"></path><path d="M14.5 5.5l1 1"></path><path d="M13 10L14 11"></path><path d="M16 6L10 12"></path><path d="M21 3L15 9"></path><path d="M6 18v3"></path></IconWrapper>
-);
-
-const FileTextIcon = (props) => ( // Recetas
-    <IconWrapper {...props}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></IconWrapper>
-);
-
-const ActivityIcon = (props) => ( // Desempeño
-    <IconWrapper {...props}><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></IconWrapper>
-);
-
-const BriefcaseIcon = (props) => ( // Ocupado
-    <IconWrapper {...props}><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></IconWrapper>
-);
-
-// Claves de localStorage
-const STORAGE_KEYS = {
-    medicos: 'adminMedicosData',
-    pacientes: 'adminPacientesData',
-    citas: 'adminCitasData',
-    recetas: 'adminRecetasData',
-    laboratorios: 'adminLaboratoriosData',
-};
-
+const API_BASE = 'http://localhost:8000/api';
+const DATA_CHANGE_EVENT = 'data-changed';
 
 // =========================================================================
-// DATOS INVENTADOS ACTUALIZADOS (SOLO NOMBRES)
+// COMPONENTE PRINCIPAL
 // =========================================================================
+export default function ReportesDashboard() {
+    const [data, setData] = useState({ medicos: [], pacientes: [], citas: [], laboratorios: [] });
+    const [loading, setLoading] = useState(true);
 
-/**
- * Función para simular la carga de datos.
- * @param {string} key - La clave de almacenamiento.
- * @returns {Array<Object>} Un array de objetos simulados.
- */
-const mockLoadData = (key) => {
-    // Definimos las fechas para simular citas pasadas y futuras
-    const today = new Date();
-    const pastDate1 = new Date(today.getTime() - (86400000 * 5)).toISOString().split('T')[0];
-    const pastDate2 = new Date(today.getTime() - (86400000 * 10)).toISOString().split('T')[0];
-    const futureDate1 = new Date(today.getTime() + (86400000 * 3)).toISOString().split('T')[0];
-    const futureDate2 = new Date(today.getTime() + (86400000 * 7)).toISOString().split('T')[0];
+    const fetchData = useCallback(async () => {
+        try {
+            const fetchSafe = (url) => axios.get(url).then(r => r.data).catch(() => []);
+            const [medicos, pacientes, citas, laboratorios] = await Promise.all([
+                fetchSafe(`${API_BASE}/medicos`),
+                fetchSafe(`${API_BASE}/pacientes`),
+                fetchSafe(`${API_BASE}/citas`),
+                fetchSafe(`${API_BASE}/laboratorios`)
+            ]);
+            setData({ medicos, pacientes, citas, laboratorios });
+        } catch (e) {
+            console.error("Error en dashboard", e);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
-    // Nombres actualizados (SOLO NOMBRES)
-    const DR_JAVIER = 'Javier';
-    const DRA_DIANA = 'Diana';
-    const DRA_LISSET = 'Lisset';
-
-    switch (key) {
-        // --- 1. Médicos (4 items) - NOMBRES ACTUALIZADOS ---
-        case 'adminMedicosData':
-            return [
-                { id: 'M001', nombre: DR_JAVIER, especialidad: 'Cardiología', activo: true },
-                { id: 'M002', nombre: DRA_DIANA, especialidad: 'Pediatría', activo: true },
-                { id: 'M003', nombre: DRA_LISSET, especialidad: 'Dermatología', activo: true },
-                { id: 'M004', nombre: 'Hugo', especialidad: 'General', activo: false },
-            ];
-
-        // --- 2. Pacientes (10 items) ---
-        case 'adminPacientesData':
-            return [
-                { id: 'P001', nombre: 'Ana García', edad: 35 },
-                { id: 'P002', nombre: 'Juan López', edad: 52 },
-                { id: 'P003', nombre: 'María Rodríguez', edad: 28 },
-                { id: 'P004', nombre: 'Pedro Sánchez', edad: 67 },
-                { id: 'P005', nombre: 'Elena Fernández', edad: 19 },
-                { id: 'P006', nombre: 'Carlos Ruiz', edad: 44 },
-                { id: 'P007', nombre: 'Marta Jiménez', edad: 31 },
-                { id: 'P008', nombre: 'David Castro', edad: 22 },
-                { id: 'P009', nombre: 'Lucía Morales', edad: 58 },
-                { id: 'P010', nombre: 'Andrés Gil', edad: 70 },
-            ];
-
-        // --- 3. Citas (15 items) - MÉDICOS ACTUALIZADOS ---
-        case 'adminCitasData':
-            return [
-                // Javier (10 citas: 6 cumplidas, 4 pendientes) - Médico Más Ocupado
-                { id: 1, fecha: pastDate1, hora: '10:00', paciente: 'Ana García', medico: DR_JAVIER },
-                { id: 2, fecha: pastDate1, hora: '11:00', paciente: 'Juan López', medico: DR_JAVIER },
-                { id: 3, fecha: pastDate2, hora: '09:00', paciente: 'María Rodríguez', medico: DR_JAVIER },
-                { id: 4, fecha: pastDate2, hora: '14:00', paciente: 'Pedro Sánchez', medico: DR_JAVIER },
-                { id: 5, fecha: pastDate1, hora: '16:00', paciente: 'Elena Fernández', medico: DR_JAVIER },
-                { id: 6, fecha: pastDate2, hora: '17:00', paciente: 'Carlos Ruiz', medico: DR_JAVIER },
-                { id: 7, fecha: futureDate1, hora: '10:00', paciente: 'Marta Jiménez', medico: DR_JAVIER },
-                { id: 8, fecha: futureDate1, hora: '12:00', paciente: 'David Castro', medico: DR_JAVIER },
-                { id: 9, fecha: futureDate2, hora: '15:00', paciente: 'Lucía Morales', medico: DR_JAVIER },
-                { id: 10, fecha: futureDate2, hora: '16:00', paciente: 'Andrés Gil', medico: DR_JAVIER },
-                
-                // Diana (3 citas: 2 cumplidas, 1 pendiente)
-                { id: 11, fecha: pastDate1, hora: '10:30', paciente: 'Elena Fernández', medico: DRA_DIANA },
-                { id: 12, fecha: pastDate2, hora: '11:30', paciente: 'Ana García', medico: DRA_DIANA },
-                { id: 13, fecha: futureDate1, hora: '13:00', paciente: 'Pedro Sánchez', medico: DRA_DIANA },
-                
-                // Lisset (2 citas: 1 cumplida, 1 pendiente)
-                { id: 14, fecha: pastDate1, hora: '15:00', paciente: 'María Rodríguez', medico: DRA_LISSET },
-                { id: 15, fecha: futureDate2, hora: '10:00', paciente: 'Juan López', medico: DRA_LISSET },
-            ];
-
-        // --- 4. Recetas (4 items - MÉDICOS ACTUALIZADOS) ---
-        case 'adminRecetasData':
-            return [
-                { id: 'R004', paciente: 'Lucía Morales', medico: DR_JAVIER, fecha_emision: '14-Dic-2025', medicamento: 'Atorvastatina' },
-                { id: 'R003', paciente: 'David Castro', medico: DR_JAVIER, fecha_emision: '10-Dic-2025', medicamento: 'Ibuprofeno' },
-                { id: 'R002', paciente: 'Elena Fernández', medico: DRA_DIANA, fecha_emision: '05-Dic-2025', medicamento: 'Amoxicilina' },
-                { id: 'R001', paciente: 'Ana García', medico: DR_JAVIER, fecha_emision: '01-Dic-2025', medicamento: 'Paracetamol' },
-            ];
-
-        // --- 5. Laboratorios (5 items - MÉDICOS ACTUALIZADOS) ---
-        case 'adminLaboratoriosData':
-            return [
-                { id: 'L005', paciente: 'Juan López', examen: 'Perfil Lipídico', medico: DR_JAVIER, resultado: 'Anormal', fecha_resultado: '14-Dic-2025' },
-                { id: 'L004', paciente: 'Pedro Sánchez', examen: 'Glucosa en Ayunas', medico: DR_JAVIER, resultado: 'Normal', fecha_resultado: '12-Dic-2025' },
-                { id: 'L003', paciente: 'María Rodríguez', examen: 'Biometría Hemática', medico: DRA_LISSET, resultado: 'Normal', fecha_resultado: '10-Dic-2025' },
-                { id: 'L002', paciente: 'Ana García', examen: 'Examen General de Orina', medico: DRA_DIANA, resultado: 'Anormal', fecha_resultado: '08-Dic-2025' },
-                { id: 'L001', paciente: 'Carlos Ruiz', examen: 'Tiempos de Coagulación', medico: DR_JAVIER, resultado: 'Normal', fecha_resultado: '05-Dic-2025' },
-            ];
-
-        default:
-            return [];
-    }
-};
-
-// =========================================================================
-// FUNCIÓN DE CARGA DE DATOS (MODIFICADA PARA USAR MOCK DATA)
-// =========================================================================
-
-// Función para obtener los datos de localStorage de forma segura (AHORA USA mockLoadData)
-const loadData = (key) => {
-    // Si quisieras volver a usar localStorage, descomenta el bloque try/catch original.
-    // Por ahora, usamos los datos inventados para que el componente funcione.
-    const data = mockLoadData(key);
-    console.log(`[DEBUG: MOCK LOAD] Key: ${key} - Items cargados: ${data.length}`);
-    return data;
-};
-
-/**
- * Componente principal de Reportes.
- */
-export default function App() {
-    // Estado para almacenar todos los datos consolidados
-    const [data, setData] = useState({
-        medicos: [],
-        pacientes: [],
-        citas: [],
-        recetas: [],
-        laboratorios: [],
-    });
-
-    // Función que carga todos los datos y actualiza el estado
-    const reloadData = () => {
-        const loadedData = {
-            medicos: loadData(STORAGE_KEYS.medicos),
-            pacientes: loadData(STORAGE_KEYS.pacientes),
-            citas: loadData(STORAGE_KEYS.citas),
-            recetas: loadData(STORAGE_KEYS.recetas),
-            laboratorios: loadData(STORAGE_KEYS.laboratorios),
-        };
-        setData(loadedData);
-        
-        const totalItems = Object.values(loadedData).reduce((sum, arr) => sum + arr.length, 0);
-        console.log(`[DATA] Total de items recargados: ${totalItems}. El panel es reactivo.`);
-    };
-
-    // Cargar datos al iniciar y configurar el listener de reactividad
     useEffect(() => {
-        // 1. Cargar datos al montar por primera vez
-        reloadData(); 
-        
-        // 2. Definir el listener para recargar datos cuando otro componente guarde (REACTIVIDAD)
-        window.addEventListener(DATA_CHANGE_EVENT, reloadData);
+        fetchData();
+        window.addEventListener(DATA_CHANGE_EVENT, fetchData);
+        return () => window.removeEventListener(DATA_CHANGE_EVENT, fetchData);
+    }, [fetchData]);
 
-        // 3. Cleanup: remover el listener al desmontar el componente
-        return () => {
-            window.removeEventListener(DATA_CHANGE_EVENT, reloadData);
-        };
-    }, []); // Dependencia vacía: se ejecuta solo en mount y unmount.
-
-    // --- Lógica de Cálculo de Métricas (Memoizada) ---
-    const metrics = useMemo(() => {
-        // 1. Calcular número de citas por médico (para el gráfico)
-        const citasPorMedicoCounts = data.citas.reduce((acc, cita) => {
-            const medicoName = cita.medico || 'Sin Asignar'; 
-            acc[medicoName] = (acc[medicoName] || 0) + 1;
+    const stats = useMemo(() => {
+        const counts = data.citas.reduce((acc, c) => {
+            const med = c.medico || 'No asignado';
+            acc[med] = (acc[med] || 0) + 1;
             return acc;
         }, {});
 
-        const citasPorMedico = Object.keys(citasPorMedicoCounts).map(medico => ({
-            name: medico,
-            value: citasPorMedicoCounts[medico],
-        })).sort((a, b) => b.value - a.value); // Ordenar de mayor a menor
+        const ranking = Object.entries(counts)
+            .map(([name, value]) => ({ name, value }))
+            .sort((a, b) => b.value - a.value);
 
-        // 2. Calcular estadísticas de Citas
-        const totalCitas = data.citas.length;
-        // La comparación de fechas funciona porque en mockLoadData se usa ISOString (YYYY-MM-DD)
-        const citasPendientes = data.citas.filter(c => new Date(c.fecha) >= new Date(new Date().toDateString())).length;
-        const citasCumplidas = totalCitas - citasPendientes; 
-        
-        // 3. Obtener el médico con más citas (para destacar)
-        const medicoMasOcupado = citasPorMedico[0] || { name: 'N/A', value: 0 };
-        
-        // 4. Calcular el porcentaje de uso de laboratorios por paciente (simulación)
-        const pacientesConLab = new Set(data.laboratorios.map(lab => lab.paciente));
-        const porcentajeUsoLab = data.pacientes.length > 0 
-            ? Math.round((pacientesConLab.size / data.pacientes.length) * 100) 
-            : 0;
+        const hoy = new Date().toISOString().split('T')[0];
+        const activas = data.citas.filter(c => c.fecha >= hoy).length;
 
         return {
-            totalMedicos: data.medicos.length,
-            totalPacientes: data.pacientes.length,
-            totalCitas,
-            totalLaboratorios: data.laboratorios.length,
-            citasCumplidas,
-            citasPendientes,
-            medicoMasOcupado,
-            citasPorMedico,
-            porcentajeUsoLab
+            pacientes: data.pacientes.length,
+            citasTotal: data.citas.length,
+            citasPendientes: activas,
+            medicoTop: ranking[0] || { name: 'Sin datos', value: 0 },
+            ranking,
+            eficiencia: data.pacientes.length > 0 
+                ? Math.round((data.laboratorios.length / data.pacientes.length) * 100) 
+                : 0
         };
     }, [data]);
 
-    // --- Componente de Tarjeta de Métrica (Reutilizable) ---
-    const MetricCard = ({ title, value, color, icon: Icon, description }) => (
-        <div className="bg-white rounded-xl shadow-lg transition-all duration-300 transform hover:scale-[1.02]">
-            <div className={`p-6 border-b-4 rounded-t-xl ${color.border} ${color.bg} flex items-center justify-between`}>
-                <div className='flex items-center space-x-4'>
-                    <div className={`p-3 rounded-full ${color.iconBg}`}>
-                        <Icon className={`w-6 h-6 ${color.icon}`} />
-                    </div>
-                    <div>
-                        <p className="text-sm font-medium text-gray-600 uppercase">{title}</p>
-                        <p className="text-3xl font-extrabold text-gray-900 mt-1">{value}</p>
-                    </div>
-                </div>
-            </div>
-            {description && (
-                <div className='p-3 text-sm text-gray-500'>
-                    {description}
-                </div>
-            )}
+    if (loading) return (
+        <div className="flex items-center justify-center min-h-screen bg-white">
+            <div className="animate-bounce bg-indigo-600 p-2 w-10 h-10 rounded-full"></div>
+            <span className="ml-4 font-bold text-slate-700 uppercase tracking-widest">Generando Informe...</span>
         </div>
     );
-
-    // --- Componente Gráfico Sencillo (Barras) ---
-    const BarChart = ({ data, title }) => {
-        const maxValue = Math.max(...data.map(d => d.value), 1); 
-
-        return (
-            <div className="bg-white p-6 rounded-xl shadow-2xl h-full flex flex-col">
-                <h3 className="text-xl font-bold text-gray-800 mb-6 border-b pb-2">{title}</h3>
-                {data.length === 0 ? (
-                    <div className="flex-1 flex items-center justify-center text-gray-500 italic">No hay citas registradas para graficar.</div>
-                ) : (
-                    <div className="space-y-4 flex-1 overflow-y-auto">
-                        {data.map((item, index) => {
-                            const widthPercent = (item.value / maxValue) * 100;
-                            
-                            // Color basado en el ranking
-                            let barColor = 'bg-indigo-500';
-                            if (index === 0) barColor = 'bg-teal-500';
-                            else if (index === 1) barColor = 'bg-indigo-500';
-                            else if (index === 2) barColor = 'bg-purple-500';
-
-                            return (
-                                <div key={index} className="flex items-center">
-                                    <span className="w-28 text-sm font-semibold text-gray-700 truncate">{item.name}:</span>
-                                    <div className="flex-1 ml-4 bg-gray-200 rounded-lg h-7 relative">
-                                        <div 
-                                            className={`h-full ${barColor} rounded-lg flex items-center justify-end pr-3 text-white font-bold text-sm transition-all duration-500`} 
-                                            style={{ width: `${widthPercent}%` }}
-                                        >
-                                            {item.value}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
-        );
-    };
-
-    // --- Componente Lista de Actividad Reciente ---
-    const RecentActivityList = ({ title, icon: Icon, items, emptyMessage, renderItem }) => (
-        <div className="bg-white p-6 rounded-xl shadow-2xl h-full flex flex-col">
-            <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center border-b pb-2">
-                <Icon className='w-5 h-5 mr-2 text-indigo-600' /> {title}
-            </h3>
-            <ul className="divide-y divide-gray-100 flex-1 overflow-y-auto">
-                {items.length === 0 ? (
-                    <div className="py-8 text-center text-gray-500 italic">{emptyMessage}</div>
-                ) : (
-                    items.slice(0, 7).map(renderItem)
-                )}
-            </ul>
-        </div>
-    );
-
-
-    // --- Estilos de color predefinidos ---
-    const colorStyles = {
-        medicos: { border: 'border-blue-500', bg: 'bg-blue-50', icon: 'text-blue-600', iconBg: 'bg-blue-200' },
-        pacientes: { border: 'border-green-500', bg: 'bg-green-50', icon: 'text-green-600', iconBg: 'bg-green-200' },
-        citas: { border: 'border-indigo-500', bg: 'bg-indigo-50', icon: 'text-indigo-600', iconBg: 'bg-indigo-200' },
-        laboratorios: { border: 'border-red-500', bg: 'bg-red-50', icon: 'text-red-600', iconBg: 'bg-red-200' },
-    };
-
 
     return (
-        <div className="p-4 sm:p-8 max-w-7xl mx-auto bg-gray-50 min-h-screen font-sans">
-            <h1 className="text-4xl font-extrabold text-gray-900 mb-2">
-                <span className='text-indigo-600'>📊</span> Reportes Clínicos
-            </h1>
-            <p className='text-gray-500 mb-8'>Vista consolidada de métricas clave y actividad reciente de la clínica.</p>
+        <div className="report-container relative min-h-screen bg-slate-50 font-sans antialiased">
             
-            
-            {/* Sección de Métricas Clave */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
-                <MetricCard 
-                    title="Total Médicos" 
-                    value={metrics.totalMedicos} 
-                    color={colorStyles.medicos}
-                    icon={UserCheckIcon}
-                />
-                <MetricCard 
-                    title="Total Pacientes" 
-                    value={metrics.totalPacientes} 
-                    color={colorStyles.pacientes}
-                    icon={UsersIcon}
-                />
-                <MetricCard 
-                    title="Citas Programadas" 
-                    value={metrics.totalCitas} 
-                    color={colorStyles.citas}
-                    icon={CalendarCheckIcon}
-                />
-                <MetricCard 
-                    title="Pruebas Laboratorio" 
-                    value={metrics.totalLaboratorios} 
-                    color={colorStyles.laboratorios}
-                    icon={MicroscopeIcon}
-                />
-            </div>
-            
-            {/* Sección de Desempeño y Citas */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-10">
-                
-                {/* 1. Gráfico de Citas por Médico */}
-                <div className="lg:col-span-2">
-                    <BarChart 
-                        title="Distribución de Citas por Médico (Top 7)"
-                        data={metrics.citasPorMedico.slice(0, 7)}
-                    />
+            {/* INYECCIÓN DE ESTILOS CSS PARA REPARAR EL PDF */}
+            <style>{`
+                /* 1. Reset de márgenes y ocultación de elementos externos */
+                @media print {
+                    /* Ocultar TODO el layout externo (Navbar, Sidebar, etc) */
+                    body * { visibility: hidden; }
+                    
+                    /* Mostrar solo el contenedor de reportes */
+                    .report-container, .report-container * { visibility: visible; }
+                    
+                    /* Posicionar el reporte al inicio de la página */
+                    .report-container {
+                        position: absolute;
+                        left: 0;
+                        top: 0;
+                        width: 100% !important;
+                        margin: 0 !important;
+                        padding: 1cm !important;
+                        background: white !important;
+                    }
+
+                    /* Ocultar botones e interactivos en el PDF */
+                    .no-print { display: none !important; }
+
+                    /* Ajustes de Color para que el PDF no salga pálido */
+                    .bg-indigo-600 { background-color: #4f46e5 !important; -webkit-print-color-adjust: exact; }
+                    .text-indigo-600 { color: #4f46e5 !important; }
+                    .card-shadow { box-shadow: none !important; border: 1px solid #edf2f7 !important; }
+                    
+                    @page { size: auto; margin: 0mm; }
+                }
+
+                /* Estilos Web */
+                .glass-card {
+                    background: rgba(255, 255, 255, 0.8);
+                    backdrop-filter: blur(10px);
+                    border: 1px solid rgba(255, 255, 255, 0.3);
+                }
+            `}</style>
+
+            <div className="p-6 md:p-10 max-w-6xl mx-auto">
+                {/* HEADER PROFESIONAL */}
+                <header className="flex flex-col md:flex-row justify-between items-end mb-12 gap-6">
+                    <div>
+                        <div className="flex items-center gap-2 mb-2">
+                            <span className="h-2 w-12 bg-indigo-600 rounded-full"></span>
+                            <span className="text-indigo-600 font-black tracking-tighter uppercase">Inteligencia de Datos</span>
+                        </div>
+                        <h1 className="text-5xl font-black text-slate-900 leading-none tracking-tight">Analytics <br/>Clínico</h1>
+                        <p className="text-slate-500 mt-4 font-medium">MediCletch Solutions • Enero 2026</p>
+                    </div>
+                    
+                    <div className="no-print">
+                        <button 
+                            onClick={() => window.print()}
+                            className="group bg-slate-900 text-white px-8 py-4 rounded-2xl shadow-2xl flex items-center gap-3 hover:bg-indigo-600 transition-all active:scale-95 font-bold"
+                        >
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2m-2 4H8v-4h8v4Z"/></svg>
+                            Generar Reporte Oficial
+                        </button>
+                    </div>
+                </header>
+
+                {/* KPI GRID */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+                    <KPI title="Pacientes" value={stats.pacientes} icon="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" color="bg-blue-600" />
+                    <KPI title="Consultas" value={stats.citasTotal} icon="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z" color="bg-indigo-600" />
+                    <KPI title="Hoy" value={stats.citasPendientes} icon="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" color="bg-amber-500" />
+                    <KPI title="Laboratorios" value={`${stats.eficiencia}%`} icon="M4.5 16.5c-1.5 1.26-2 3.33-1 4.5s3.24 0 4.5-1l12-12c1.26-1.5 0-3.33-1-4.5s-3.33-1-4.5 1l-10 12z" color="bg-rose-600" />
                 </div>
 
-                {/* 2. Resumen de Citas y Desempeño */}
-                <div className="bg-white p-6 rounded-xl shadow-2xl border-t-4 border-indigo-600 flex flex-col justify-between">
-                    <div>
-                        <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
-                            <ActivityIcon className='w-5 h-5 mr-2 text-indigo-600' /> Resumen de Citas
+                {/* MAIN CHARTS SECTION */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+                    
+                    {/* RANKING TABLE */}
+                    <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-slate-200/50 border border-slate-100 card-shadow">
+                        <h3 className="text-2xl font-black text-slate-800 mb-8 flex items-center gap-3">
+                            <span className="w-2 h-8 bg-indigo-600 rounded-full"></span>
+                            Rendimiento por Médico
                         </h3>
-                        <div className="space-y-4">
-                            <div className='flex justify-between p-3 bg-green-50 rounded-lg'>
-                                <span className="text-gray-700 font-semibold">Citas Cumplidas (Pasadas):</span>
-                                <span className="text-xl font-extrabold text-green-600">{metrics.citasCumplidas}</span>
+                        <div className="space-y-8">
+                            {stats.ranking.slice(0, 5).map((med, i) => (
+                                <div key={i} className="relative">
+                                    <div className="flex justify-between items-end mb-2">
+                                        <span className="font-extrabold text-slate-700 tracking-tight">{med.name}</span>
+                                        <span className="text-indigo-600 font-black text-lg">{med.value} <small className="text-[10px] uppercase text-slate-400">citas</small></span>
+                                    </div>
+                                    <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
+                                        <div 
+                                            className="h-full bg-gradient-to-r from-indigo-500 to-indigo-700 rounded-full transition-all duration-1000"
+                                            style={{ width: `${(med.value / stats.citasTotal) * 100}%` }}
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* INSIGHT CARD */}
+                    <div className="flex flex-col gap-6">
+                        <div className="bg-gradient-to-br from-indigo-600 to-violet-800 rounded-[2.5rem] p-8 text-white shadow-2xl shadow-indigo-300 relative overflow-hidden card-shadow">
+                            <div className="absolute top-0 right-0 p-4 opacity-10">
+                                <svg width="120" height="120" viewBox="0 0 24 24" fill="white"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
                             </div>
-                            <div className='flex justify-between p-3 bg-yellow-50 rounded-lg'>
-                                <span className="text-gray-700 font-semibold">Citas Pendientes (Futuras):</span>
-                                <span className="text-xl font-extrabold text-yellow-600">{metrics.citasPendientes}</span>
+                            <p className="text-indigo-100 font-bold uppercase text-xs tracking-[0.2em] mb-6">Analista Destacado</p>
+                            <h4 className="text-3xl font-black mb-2">{stats.medicoTop.name}</h4>
+                            <p className="text-indigo-100/80 leading-relaxed text-sm">
+                                Este especialista ha gestionado el mayor volumen operativo este mes, con un impacto directo del <span className="text-white font-bold">{Math.round((stats.medicoTop.value/stats.citasTotal)*100) || 0}%</span> en la clínica.
+                            </p>
+                            <div className="mt-8 pt-6 border-t border-white/10 flex justify-between items-center">
+                                <span className="text-2xl font-black">{stats.medicoTop.value}</span>
+                                <span className="text-xs bg-white/20 px-3 py-1 rounded-full font-bold uppercase">Meta Superada</span>
                             </div>
-                            <div className="pt-4 border-t mt-4 border-gray-200">
-                                <p className="text-md font-bold text-gray-800 flex items-center">
-                                    <BriefcaseIcon className='w-4 h-4 mr-1' /> Médico Más Ocupado:
-                                </p>
-                                <p className="text-2xl font-extrabold text-indigo-600 mt-1">
-                                    {metrics.medicoMasOcupado.name}
-                                </p>
-                                <p className='text-sm text-gray-500'>
-                                    con {metrics.medicoMasOcupado.value} citas.
-                                </p>
-                            </div>
-                            <div className="pt-4 border-t mt-4 border-gray-200">
-                                <p className="text-md font-bold text-gray-800 flex items-center">
-                                    <MicroscopeIcon className='w-4 h-4 mr-1' /> Uso de Laboratorio:
-                                </p>
-                                <p className="text-2xl font-extrabold text-red-600 mt-1">
-                                    {metrics.porcentajeUsoLab}%
-                                </p>
-                                <p className='text-sm text-gray-500'>
-                                    Pacientes con resultados de laboratorio.
-                                </p>
-                            </div>
+                        </div>
+
+                        {/* MINI DOC INFO */}
+                        <div className="bg-white border-2 border-dashed border-slate-200 rounded-[2rem] p-6 text-center">
+                            <p className="text-slate-400 text-xs font-bold uppercase mb-1 tracking-widest">Próxima Revisión</p>
+                            <p className="text-slate-800 font-black">Febrero 01, 2026</p>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            {/* Sección de Listas de Actividad Reciente */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                
-                {/* Lista de Recetas */}
-                <RecentActivityList
-                    title="Últimas Recetas Emitidas"
-                    icon={FileTextIcon}
-                    items={data.recetas}
-                    emptyMessage="No hay recetas registradas."
-                    renderItem={(receta) => (
-                        <li key={receta.id} className="py-3 flex justify-between items-center">
-                            <div>
-                                <p className="text-sm font-bold text-gray-900 truncate">
-                                    Receta para {receta.paciente}
-                                </p>
-                                <p className="text-xs text-gray-600">
-                                    Médico: {receta.medico || 'N/A'}
-                                </p>
-                            </div>
-                            <span className="text-xs font-semibold text-indigo-500 bg-indigo-100 px-2 py-1 rounded-full whitespace-nowrap">
-                                {receta.fecha_emision}
-                            </span>
-                        </li>
-                    )}
-                />
-
-                {/* Lista de Laboratorios */}
-                <RecentActivityList
-                    title="Últimos Resultados de Laboratorio"
-                    icon={MicroscopeIcon}
-                    items={data.laboratorios}
-                    emptyMessage="No hay resultados de laboratorio registrados."
-                    renderItem={(lab) => (
-                        <li key={lab.id} className="py-3 flex justify-between items-center">
-                            <div>
-                                <p className="text-sm font-bold text-gray-900 truncate">
-                                    {lab.examen}
-                                </p>
-                                <p className="text-xs text-gray-600">
-                                    Paciente: {lab.paciente || 'N/A'}
-                                </p>
-                            </div>
-                            <span className="text-xs font-semibold text-red-500 bg-red-100 px-2 py-1 rounded-full whitespace-nowrap">
-                                {lab.fecha_resultado}
-                            </span>
-                        </li>
-                    )}
-                />
+                <footer className="hidden print:block mt-20 border-t-2 border-slate-100 pt-8 text-center">
+                    <p className="text-slate-900 font-black text-sm uppercase tracking-widest">MediCletch Laboratory Systems</p>
+                    <p className="text-slate-400 text-[10px] mt-1 italic">Este documento es una representación digital de la actividad clínica y tiene validez administrativa interna.</p>
+                </footer>
             </div>
-            
+        </div>
+    );
+}
+
+// Subcomponente de Tarjeta KPI
+function KPI({ title, value, icon, color }) {
+    return (
+        <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 flex items-center gap-5 hover:translate-y-[-5px] transition-all card-shadow">
+            <div className={`${color} p-4 rounded-2xl text-white shadow-lg shadow-current/20`}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d={icon}/></svg>
+            </div>
+            <div>
+                <p className="text-slate-400 text-xs font-black uppercase tracking-widest">{title}</p>
+                <h3 className="text-2xl font-black text-slate-800">{value}</h3>
+            </div>
         </div>
     );
 }

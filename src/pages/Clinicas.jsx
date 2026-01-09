@@ -1,254 +1,161 @@
-import React, { useState, useMemo, useEffect } from 'react'; // Importamos useEffect
+import React, { useState, useMemo, useEffect } from 'react';
+import axios from 'axios';
+import { Building, PlusCircle, Search, Edit2, Trash2, X, MapPin, Check, Loader2 } from 'lucide-react';
 
-import { Building, PlusCircle, Search, Edit2, Trash2, X, Phone, MapPin, User, Check } from 'lucide-react';
-
-// --- DATOS DE EJEMPLO (MOCK DATA) ---
-// Estos datos solo se usan la primera vez que la aplicación se carga
-// si no hay datos guardados en localStorage.
-const INITIAL_CLINICAS_DATA = [
-    { id: 1, nombre: 'Hospital Central Metropolitano', estado: 'Ciudad de México', ciudad: 'Cuauhtémoc', telefono: '55-1234-5678', director: 'Dr. Javier Soto', direccion: 'Av. Reforma #100' },
-    { id: 2, nombre: 'Clínica San Vicente', estado: 'Estado de México', ciudad: 'Nezahualcóyotl', telefono: '55-9876-5432', director: 'Dra. María Lopez', direccion: 'Calle 5 #200' },
-    { id: 3, nombre: 'Centro Médico del Valle', estado: 'Jalisco', ciudad: 'Guadalajara', telefono: '33-2233-4455', director: 'Dr. Ricardo Mendiola', direccion: 'Eje 1 Poniente #50' },
-    { id: 4, nombre: 'Hospital IMSS #45', estado: 'Nuevo León', ciudad: 'Monterrey', telefono: '81-5678-1234', director: 'Dra. Ana Torres', direccion: 'Blvd. Constitución #30' },
-    { id: 5, nombre: 'Unidad de Diagnóstico Querétaro', estado: 'Querétaro', ciudad: 'Santiago de Querétaro', telefono: '442-1122-3344', director: 'Lic. Elena Díaz', direccion: 'Avenida del Sol #1' },
-];
+const API_URL = 'http://localhost:8000/api/clinicas';
 
 const EMPTY_CLINICA = {
     id: null,
     nombre: '',
-    estado: '',
-    ciudad: '',
-    telefono: '',
-    director: '',
-    direccion: '',
+    piso: '',
+    estado: 'Activo',
 };
 
-// Función auxiliar para cargar los datos iniciales
-const getInitialData = () => {
-    // 1. Intentamos obtener la cadena JSON del localStorage
-    const localData = localStorage.getItem('clinicasData');
-    
-    // 2. Si existe, la parseamos y la retornamos.
-    if (localData) {
-        return JSON.parse(localData);
-    }
-    
-    // 3. Si no existe, usamos los datos de ejemplo iniciales.
-    return INITIAL_CLINICAS_DATA;
-};
-
-// *****************************************************************
-// COMPONENTE PRINCIPAL
-// *****************************************************************
 const Clinicas = () => {
-  // Inicializamos el estado usando la función getInitialData
-  const [clinicas, setClinicas] = useState(getInitialData); 
+  const [clinicas, setClinicas] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentClinica, setCurrentClinica] = useState(EMPTY_CLINICA);
   const [isEditing, setIsEditing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // EFECTO: Sincroniza el estado 'clinicas' con localStorage cada vez que cambia.
-  useEffect(() => {
-    // Convertimos el array a una cadena JSON y lo guardamos
-    localStorage.setItem('clinicasData', JSON.stringify(clinicas));
-  }, [clinicas]); // Se ejecuta cada vez que el array 'clinicas' se actualiza
+  // 1. Obtener datos del servidor con manejo de carga
+  const fetchClinicas = async () => {
+    setIsLoading(true);
+    try {
+      const response = await axios.get(API_URL);
+      // Validamos que la respuesta sea un array
+      setClinicas(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      console.error("Error al obtener clínicas:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-  // Lógica de filtrado de datos (LECTURA - R de CRUD)
+  useEffect(() => { 
+    fetchClinicas(); 
+  }, []);
+
+  // 2. Filtrado optimizado
   const filteredClinicas = useMemo(() => {
-    if (!searchTerm) {
-      return clinicas;
-    }
-
     const lowerCaseSearch = searchTerm.toLowerCase();
+    return clinicas.filter(c => 
+      c.nombre?.toLowerCase().includes(lowerCaseSearch) ||
+      c.piso?.toLowerCase().includes(lowerCaseSearch)
+    );
+  }, [searchTerm, clinicas]);
 
-    return clinicas.filter(clinica => {
-      // Filtra si el término de búsqueda coincide con varios campos
-      return (
-        clinica.nombre.toLowerCase().includes(lowerCaseSearch) ||
-        clinica.estado.toLowerCase().includes(lowerCaseSearch) ||
-        clinica.ciudad.toLowerCase().includes(lowerCaseSearch) ||
-        clinica.director.toLowerCase().includes(lowerCaseSearch)
-      );
-    });
-  }, [searchTerm, clinicas]); 
-
-  // ******************************
-  // LÓGICA CRUD
-  // ******************************
-
-  // Función para abrir el modal en modo creación
-  const handleAdd = () => {
-    setCurrentClinica(EMPTY_CLINICA);
-    setIsEditing(false);
-    setIsModalOpen(true);
-  };
-
-  // Función para abrir el modal en modo edición (ACTUALIZAR - U de CRUD)
-  const handleEdit = (clinica) => {
-    setCurrentClinica(clinica);
-    setIsEditing(true);
-    setIsModalOpen(true);
-  };
-
-  // Función para guardar (Crear o Actualizar) (CREACIÓN/ACTUALIZACIÓN - C/U de CRUD)
-  const handleSave = (e, formData) => {
+  // 3. Guardar o Actualizar
+  const handleSave = async (e, formData) => {
     e.preventDefault();
-    if (!formData.nombre || !formData.director) {
-        // En lugar de alert(), manejar error en la UI o usar console.error
-        console.error("Error: Por favor, completa el nombre y el director.");
-        return;
-    }
+    try {
+      // Sincronizamos nombres con el controlador (nombre -> name, piso -> address)
+      // Aunque el controlador haga el mapeo, enviamos un objeto limpio
+      const dataToSend = {
+        nombre: formData.nombre,
+        piso: formData.piso,
+        estado: formData.estado
+      };
 
-    if (isEditing) {
-      // Actualizar
-      setClinicas(clinicas.map(c => c.id === formData.id ? formData : c));
-    } else {
-      // Crear (se asigna un ID temporal usando Date.now())
-      const newClinica = { ...formData, id: Date.now() };
-      setClinicas([...clinicas, newClinica]);
-    }
-    
-    setIsModalOpen(false);
-    setCurrentClinica(EMPTY_CLINICA);
-  };
-
-  // Función para eliminar (ELIMINACIÓN - D de CRUD)
-  const handleDelete = (id) => {
-    // Usamos el confirm nativo (reemplázalo con un modal si es necesario en tu entorno)
-    if (window.confirm('¿Estás seguro de que quieres eliminar esta clínica?')) {
-      setClinicas(clinicas.filter(c => c.id !== id));
+      if (isEditing && formData.id) {
+        await axios.put(`${API_URL}/${formData.id}`, dataToSend);
+      } else {
+        await axios.post(API_URL, dataToSend);
+      }
+      
+      await fetchClinicas();
+      setIsModalOpen(false);
+      setCurrentClinica(EMPTY_CLINICA);
+    } catch (error) {
+      console.error("Error detallado:", error.response?.data);
+      alert("Error al procesar la solicitud. Verifica la conexión con el servidor.");
     }
   };
 
+  // 4. Eliminar
+  const handleDelete = async (id) => {
+    if (window.confirm('¿Eliminar este registro permanentemente?')) {
+      try {
+        await axios.delete(`${API_URL}/${id}`);
+        fetchClinicas();
+      } catch (error) {
+        console.error("Error al eliminar:", error);
+        alert("No se pudo eliminar el registro.");
+      }
+    }
+  };
 
-  // ******************************
-  // COMPONENTE MODAL DE FORMULARIO
-  // ******************************
+  // --- COMPONENTE MODAL INTERNO ---
   const ClinicaFormModal = ({ isOpen, onClose, clinica, onSave, isEditing }) => {
     const [formData, setFormData] = useState(clinica);
-
-    // Sincroniza los datos del formulario si la clínica a editar cambia
-    useEffect(() => {
-        setFormData(clinica);
-    }, [clinica]);
-
-    const handleChange = (e) => {
-      const { name, value } = e.target;
-      setFormData(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleSubmit = (e) => {
-        onSave(e, formData); // Pasamos el evento y los datos al manejador principal
-        // El onClose se manejará en onSave, pero lo dejamos aquí como fallback si es necesario
-    };
+    
+    // Sincronizar el estado local con la clínica seleccionada
+    useEffect(() => { 
+        if (isOpen) setFormData(clinica); 
+    }, [clinica, isOpen]);
 
     if (!isOpen) return null;
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all">
-          <header className="flex justify-between items-center p-5 border-b bg-teal-500 text-white">
-            <h2 className="text-xl font-bold">{isEditing ? 'Editar Clínica' : 'Añadir Nueva Clínica'}</h2>
-            <button onClick={onClose} className="text-white hover:text-gray-100 p-1 rounded-full hover:bg-teal-600 transition">
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
+          <header className="flex justify-between items-center p-6 border-b bg-teal-600 text-white">
+            <h2 className="text-xl font-bold">{isEditing ? 'Editar Unidad' : 'Nueva Unidad'}</h2>
+            <button onClick={onClose} className="hover:bg-white/20 rounded-full p-1 transition-colors">
               <X className="w-6 h-6" />
             </button>
           </header>
-
-          <form onSubmit={handleSubmit}>
-            <div className="p-6 grid grid-cols-1 gap-4">
-              
-              {/* Nombre */}
+          
+          <form onSubmit={(e) => onSave(e, formData)}>
+            <div className="p-6 space-y-5">
               <div>
-                <label className="block text-sm font-medium text-gray-700">Nombre de la Clínica *</label>
-                <input
-                  type="text"
-                  name="nombre"
-                  value={formData.nombre}
-                  onChange={handleChange}
-                  required
-                  className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-teal-500 focus:border-teal-500"
+                <label className="block text-sm font-bold text-gray-700 mb-1">Nombre de la Instalación</label>
+                <input 
+                  type="text" 
+                  required 
+                  className="w-full border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all" 
+                  value={formData.nombre || ''} 
+                  onChange={(e) => setFormData({...formData, nombre: e.target.value})} 
                 />
               </div>
-
-              {/* Director */}
               <div>
-                <label className="block text-sm font-medium text-gray-700">Director(a) *</label>
-                <input
-                  type="text"
-                  name="director"
-                  value={formData.director}
-                  onChange={handleChange}
-                  required
-                  className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-teal-500 focus:border-teal-500"
+                <label className="block text-sm font-bold text-gray-700 mb-1">Ubicación / Piso</label>
+                <input 
+                  type="text" 
+                  required 
+                  className="w-full border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all" 
+                  value={formData.piso || ''} 
+                  onChange={(e) => setFormData({...formData, piso: e.target.value})} 
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                {/* Estado */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Estado</label>
-                  <input
-                    type="text"
-                    name="estado"
-                    value={formData.estado}
-                    onChange={handleChange}
-                    className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-teal-500 focus:border-teal-500"
-                  />
-                </div>
-                {/* Ciudad */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Ciudad</label>
-                  <input
-                    type="text"
-                    name="ciudad"
-                    value={formData.ciudad}
-                    onChange={handleChange}
-                    className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-teal-500 focus:border-teal-500"
-                  />
-                </div>
-              </div>
-
-              {/* Dirección */}
               <div>
-                <label className="block text-sm font-medium text-gray-700">Dirección Completa</label>
-                <input
-                  type="text"
-                  name="direccion"
-                  value={formData.direccion}
-                  onChange={handleChange}
-                  className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-teal-500 focus:border-teal-500"
-                />
+                <label className="block text-sm font-bold text-gray-700 mb-1">Estado</label>
+                <select 
+                  className="w-full border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-teal-500 outline-none appearance-none bg-white transition-all" 
+                  value={formData.estado} 
+                  onChange={(e) => setFormData({...formData, estado: e.target.value})}
+                >
+                  <option value="Activo">Activo / Operativo</option>
+                  <option value="Mantenimiento">Mantenimiento</option>
+                  <option value="Inactivo">Inactivo</option>
+                </select>
               </div>
-              
-              {/* Teléfono */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Teléfono</label>
-                <input
-                  type="tel"
-                  name="telefono"
-                  value={formData.telefono}
-                  onChange={handleChange}
-                  className="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm p-3 focus:ring-teal-500 focus:border-teal-500"
-                />
-              </div>
-
             </div>
-
-            <footer className="p-5 border-t bg-gray-50 flex justify-end space-x-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="py-2 px-4 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-100 transition duration-150 shadow-sm"
+            
+            <footer className="p-6 border-t bg-gray-50 flex justify-end gap-3">
+              <button 
+                type="button" 
+                onClick={onClose} 
+                className="px-5 py-2.5 rounded-xl text-gray-600 font-semibold hover:bg-gray-200 transition-colors"
               >
                 Cancelar
               </button>
-              <button
-                type="submit"
-                className="flex items-center py-2 px-4 rounded-lg text-sm font-medium text-white bg-green-600 hover:bg-green-700 transition duration-150 shadow-md"
+              <button 
+                type="submit" 
+                className="flex items-center px-6 py-2.5 rounded-xl text-white bg-teal-600 hover:bg-teal-700 shadow-lg shadow-teal-200 font-bold transition-all active:scale-95"
               >
-                <Check className="w-4 h-4 mr-2" />
-                {isEditing ? 'Guardar Cambios' : 'Crear Clínica'}
+                <Check className="w-4 h-4 mr-2" /> {isEditing ? 'Actualizar' : 'Guardar'}
               </button>
             </footer>
           </form>
@@ -256,112 +163,121 @@ const Clinicas = () => {
       </div>
     );
   };
-  
-  // ******************************
-  // RENDERIZADO PRINCIPAL
-  // ******************************
+
   return (
-    <div className="p-4 sm:p-8 bg-gray-50 min-h-screen">
-      
-      <header className="mb-6 flex justify-between items-center">
-        <div>
-            <h1 className="text-3xl font-extrabold text-gray-900 flex items-center">
-                <Building className="w-7 h-7 mr-2 text-teal-600" />
-                Directorio de Clínicas y Hospitales
-            </h1>
-            <p className="text-gray-500 mt-1">Gestión completa de las instituciones asociadas (CRUD local y persistente).</p>
+    <div className="p-4 sm:p-8 bg-slate-50 min-h-screen font-sans">
+      {/* Header */}
+      <div className="max-w-6xl mx-auto">
+        <header className="mb-8 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+          <div>
+              <h1 className="text-3xl font-black text-slate-800 flex items-center tracking-tight">
+                  <Building className="w-8 h-8 mr-3 text-teal-600" /> 
+                  CLÍNICAS Y UNIDADES
+              </h1>
+              <p className="text-slate-500 font-medium">Gestión del directorio hospitalario</p>
+          </div>
+          <button 
+            onClick={() => { setCurrentClinica(EMPTY_CLINICA); setIsEditing(false); setIsModalOpen(true); }} 
+            className="flex items-center justify-center bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-6 rounded-2xl shadow-xl shadow-teal-100 transition-all active:scale-95"
+          >
+              <PlusCircle className="w-5 h-5 mr-2" /> Añadir Unidad
+          </button>
+        </header>
+
+        {/* Buscador */}
+        <div className="mb-8 relative group">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-teal-600 transition-colors" />
+          <input 
+            type="text" 
+            placeholder="Buscar por nombre o ubicación..." 
+            className="w-full p-4 pl-12 bg-white border-none rounded-2xl shadow-sm focus:ring-2 focus:ring-teal-500 outline-none text-slate-700 transition-all" 
+            value={searchTerm} 
+            onChange={(e) => setSearchTerm(e.target.value)} 
+          />
         </div>
-        <button
-            onClick={handleAdd}
-            className="flex items-center bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-200 transform hover:scale-[1.02]"
-        >
-            <PlusCircle className="w-5 h-5 mr-2" />
-            Añadir Clínica
-        </button>
-      </header>
 
-      {/* Barra de Búsqueda */}
-      <div className="mb-6 relative">
-        <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-        <input
-          type="text"
-          placeholder="Buscar por Nombre, Estado, Ciudad o Director..."
-          className="w-full p-3 pl-12 border border-gray-300 rounded-xl shadow-inner focus:ring-teal-500 focus:border-teal-500 transition duration-150"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
-      </div>
-
-      {/* Resultados de la Búsqueda / Tabla */}
-      <div className="bg-white shadow-xl rounded-xl overflow-hidden border border-gray-200">
-        <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-teal-50">
-                <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-teal-700 uppercase tracking-wider">Nombre</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-teal-700 uppercase tracking-wider">Ubicación</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-teal-700 uppercase tracking-wider">Contacto</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-teal-700 uppercase tracking-wider">Director</th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-teal-700 uppercase tracking-wider">Acciones</th>
-                </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-                {filteredClinicas.length > 0 ? (
-                filteredClinicas.map((clinica) => (
-                    <tr key={clinica.id} className="hover:bg-teal-50 transition duration-100">
-                        <td className="px-6 py-4 text-sm font-semibold text-gray-900">
-                            {clinica.nombre}
-                            <p className="text-xs text-gray-500 flex items-center mt-1 font-normal">
-                                <MapPin className='w-3 h-3 mr-1'/> {clinica.direccion || 'N/A'}
-                            </p>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600">
-                            {clinica.ciudad || 'N/A'}, {clinica.estado || 'N/A'}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600 flex items-center">
-                            <Phone className='w-4 h-4 mr-2 text-teal-500 flex-shrink-0'/> {clinica.telefono || 'N/A'}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600 flex items-center">
-                            <User className='w-4 h-4 mr-2 text-teal-500 flex-shrink-0'/> {clinica.director}
-                        </td>
-                        <td className="px-6 py-4 text-center whitespace-nowrap">
-                            <button 
-                                onClick={() => handleEdit(clinica)}
-                                className="text-teal-600 hover:text-teal-900 mr-3 p-2 rounded-full hover:bg-teal-100 transition duration-150 shadow-sm"
-                                title="Editar"
-                            >
-                                <Edit2 className="h-4 w-4" />
-                            </button>
-                            <button 
-                                onClick={() => handleDelete(clinica.id)}
-                                className="text-red-600 hover:text-red-900 p-2 rounded-full hover:bg-red-100 transition duration-150 shadow-sm"
-                                title="Eliminar"
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </button>
-                        </td>
+        {/* Tabla */}
+        <div className="bg-white shadow-xl shadow-slate-200/50 rounded-3xl overflow-hidden border border-slate-100">
+          <div className="overflow-x-auto">
+              <table className="min-w-full">
+              <thead>
+                  <tr className="bg-slate-50/50 border-b border-slate-100">
+                      <th className="px-6 py-5 text-left text-xs font-bold text-slate-400 uppercase tracking-widest">Unidad</th>
+                      <th className="px-6 py-5 text-left text-xs font-bold text-slate-400 uppercase tracking-widest">Piso / Ubicación</th>
+                      <th className="px-6 py-5 text-left text-xs font-bold text-slate-400 uppercase tracking-widest">Estado</th>
+                      <th className="px-6 py-5 text-center text-xs font-bold text-slate-400 uppercase tracking-widest">Acciones</th>
+                  </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan="4" className="px-6 py-20 text-center">
+                        <Loader2 className="w-10 h-10 text-teal-600 animate-spin mx-auto mb-4" />
+                        <p className="text-slate-400 font-medium font-sans">Cargando directorio...</p>
+                      </td>
                     </tr>
-                ))
-                ) : (
-                <tr>
-                    <td colSpan="5" className="px-6 py-10 text-center text-sm text-gray-500 bg-gray-50">
-                        <p className='text-lg font-medium mb-1'>No se encontraron clínicas.</p>
-                        <p>Intenta una búsqueda diferente o añade una nueva clínica.</p>
-                    </td>
-                </tr>
-                )}
-            </tbody>
-            </table>
+                  ) : filteredClinicas.length > 0 ? (
+                  filteredClinicas.map((c) => (
+                      <tr key={c.id} className="hover:bg-teal-50/40 transition-colors group">
+                          <td className="px-6 py-4">
+                              <div className="text-sm font-black text-slate-800">{c.nombre}</div>
+                              <div className="text-[10px] font-bold text-slate-400 uppercase">ID: {c.id}</div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="text-sm text-slate-600 flex items-center font-medium">
+                              <MapPin className='w-4 h-4 mr-2 text-teal-500'/> {c.piso}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${
+                              c.estado === 'Activo' ? 'bg-green-100 text-green-700' : 
+                              c.estado === 'Mantenimiento' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600'
+                            }`}>
+                              {c.estado}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                              <div className="flex justify-center gap-2">
+                                  <button 
+                                    onClick={() => { setCurrentClinica(c); setIsEditing(true); setIsModalOpen(true); }} 
+                                    className="text-teal-600 hover:bg-teal-100 p-2.5 rounded-xl transition-all active:scale-90"
+                                    title="Editar"
+                                  >
+                                      <Edit2 className="h-4 w-4" />
+                                  </button>
+                                  <button 
+                                    onClick={() => handleDelete(c.id)} 
+                                    className="text-red-500 hover:bg-red-50 p-2.5 rounded-xl transition-all active:scale-90"
+                                    title="Eliminar"
+                                  >
+                                      <Trash2 className="h-4 w-4" />
+                                  </button>
+                              </div>
+                          </td>
+                      </tr>
+                  ))
+                  ) : (
+                  <tr>
+                      <td colSpan="4" className="px-6 py-20 text-center">
+                          <div className="flex flex-col items-center">
+                              <Building className="w-16 h-16 text-slate-200 mb-4" />
+                              <p className="text-slate-400 text-lg font-medium">No se encontraron unidades.</p>
+                          </div>
+                      </td>
+                  </tr>
+                  )}
+              </tbody>
+              </table>
+          </div>
         </div>
       </div>
       
-      {/* Modal de Formulario */}
-      <ClinicaFormModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        clinica={currentClinica}
-        onSave={handleSave}
-        isEditing={isEditing}
+      <ClinicaFormModal 
+        isOpen={isModalOpen} 
+        onClose={() => setIsModalOpen(false)} 
+        clinica={currentClinica} 
+        onSave={handleSave} 
+        isEditing={isEditing} 
       />
     </div>
   );
